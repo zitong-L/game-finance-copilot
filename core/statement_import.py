@@ -80,8 +80,8 @@ def read_wide(data, company):
                     raise ValueError
             except ValueError:
                 raise ValueError(f"第 {i + 1} 行「{account}」在 {day:%Y-%m-%d} 的金额无法识别") from None
-            rows.append((day, company.strip(), account, value))
-    return pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+            rows.append((day, company.strip(), account, value, i + 1))
+    return pd.DataFrame(rows, columns=[*REQUIRED_COLUMNS, "source_row"])
 
 
 def read_statement(uploaded_file, statement_name, company=""):
@@ -102,6 +102,7 @@ def read_statement(uploaded_file, statement_name, company=""):
         headers = raw.iloc[0].map(clean)
         if set(REQUIRED_COLUMNS).issubset(headers):
             data = raw.iloc[1:].set_axis(headers, axis=1)[REQUIRED_COLUMNS].copy()
+            data["source_row"] = data.index + 1
             data["date"] = data["date"].map(report_date)
             data["amount"] = pd.to_numeric(data["amount"], errors="coerce")
             data["entity"] = data["entity"].map(clean)

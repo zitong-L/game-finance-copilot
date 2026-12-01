@@ -1,168 +1,55 @@
-# Game Finance Copilot
+# Finance Copilot
 
-**AI-powered Financial BP Copilot for Game Operations**
+一个通过 Streamlit 运行的本地网页型财务分析工具。流程是：上传资产负债表、利润表、现金流量表 → Python 合并三表 → 计算指标 → 规则识别异常 → 可选外部 AI 生成总结。
 
-A Streamlit-based financial analytics dashboard that simulates a game company's Financial Business Partner (财务BP) workflow. Automates core operating KPI computation, anomaly detection, revenue driver decomposition, scenario modeling, and AI-assisted management reporting.
+## 当前识别的指标
 
----
+- 利润表：收入、成本、毛利、毛利率、净利润、净利率
+- 资产负债表：资产、负债、所有者权益、资产负债率、现金
+- 现金流量表：经营现金流、投资现金流、筹资现金流
+- 跨报表指标：经营现金流/净利润
 
-## Features
+这些指标由 pandas 根据固定公式计算，不由 AI 猜测。
 
-### Financial Analytics
-- **Key Metrics Dashboard** — Revenue, DAU, ARPU, Marketing ROI, Gross Margin, Revenue MoM
-- **Trend Charts** — Revenue, ARPU, ARPPU, ROI, Pay Rate trends by game / region
-- **Cost Structure Analysis** — Pie/sunburst charts, monthly stacked bar breakdown
-- **Anomaly Detection** — Auto-flags: revenue MoM drop >15%, ROI <2.0, pay rate <4%, margin <30%
+## 当前异常规则
 
-### AI Copilot
-- **Revenue Driver Tree** — Revenue = DAU × Pay Rate × ARPPU waterfall decomposition
-- **What Changed?** — One-click latest month diagnosis with CFO commentary
-- **Root Cause Analysis** — Per-segment decline attribution (traffic / conversion / monetization)
-- **Scenario Analysis** — Adjust DAU, Pay Rate, ARPPU, Marketing Spend sliders; see projected revenue and ROI
-- **AI Chat** — Ask questions in natural language; powered by DeepSeek LLM (with offline fallback)
-- **Management Brief Generator** — One-click board-ready report: Core Findings, Key Risks, Actions, CFO Summary
-- **LLM Prompt Template** — Structured prompt for manual use with ChatGPT / Claude
+- 利润表收入小于等于 0
+- 毛利率低于 30%
+- 净利润为负
+- 资产负债率高于 70%
+- 资产负债表现金为负
+- 净利润为正但经营现金流为负
+- 经营现金流/净利润低于 0.8
 
-### Finance BP Report
-- **Executive Summary** — period-over-period revenue, margin assessment, ROI efficiency
-- **Revenue Performance** — concentration analysis, MoM acceleration/deceleration
-- **User & Monetization** — ARPU/ARPPU trends, pay rate analysis by game
-- **Cost & Margin** — cost-to-revenue ratio, cost composition, margin by game
-- **Marketing ROI** — portfolio and per-game ROI trajectory
-- **Risk & Anomaly Assessment** — categorized anomalies with remediation guidance
-- **Strategic Recommendations** — 6 conditional recommendation types based on data thresholds
+每条异常都带有触发规则，方便复核和向面试官解释。阈值是示例口径，正式使用时应根据企业历史数据、预算或行业基准校准。
 
-### Data Management
-- Upload custom CSV / Excel files or use built-in sample data
-- Dynamic filtering by game, region, and date range
-- CSV download for filtered data
+## 数据格式
 
----
+从数据库导出同一公司的资产负债表、利润表、现金流量表后，可直接上传三份 .xlsx 或 CSV，宽表只需在网页填写一次公司名称。请使用同一币种、同一报表口径，利润表和现金流量表采用一致的期间。
 
-## Business Logic
+宽表第一列为「项目名称」「科目名称」或「报表项目」，右侧为报告日期。支持日期下方的「数值」跨列合并，也支持同一日期下并排的「数值」与「同比」列。程序读取金额列，把空白或短横线视为未披露，并根据表头注明的元、千元、万元、百万元或亿元换算为元。表头未注明单位时按元读取。Excel 优先读取名为 `data` 的工作表，否则读取第一张工作表。
 
-### Core Formula
-```
-Revenue = DAU × Pay Rate × ARPPU
+原有 CSV 长表也可直接上传，金额应已按同一单位整理：
+
+```csv
+date,entity,account,amount
+2026-01-31,公司A,营业收入,100000
+2026-01-31,公司A,营业成本,70000
 ```
 
-### Key Metrics
-| Metric | Formula |
-|---|---|
-| ARPU | Revenue / DAU |
-| ARPPU | Revenue / Paying Users |
-| Pay Rate | Paying Users / DAU |
-| Gross Margin | (Revenue - Total Cost) / Revenue |
-| Marketing ROI | (Revenue - Marketing Cost) / Marketing Cost |
-| Revenue MoM | (Current Month Revenue / Previous Month Revenue) - 1 |
+Python 将宽表转为长表，为每张表增加 `statement` 字段，再使用 `pandas.concat` 合并。指标按公司及报告日期计算。空白指标表示缺少可用科目或分母为零。工具按各报告期独立分析，原表同比列不参与计算。
 
-### Revenue Driver Decomposition (Sequential Attribution)
-```
-DAU Effect     = ΔDAU × PayRate_prev × ARPPU_prev
-Pay Rate Effect = DAU_curr × ΔPayRate × ARPPU_prev
-ARPPU Effect    = DAU_curr × PayRate_curr × ΔARPPU
-```
-Effects sum exactly to ΔRevenue.
+## 运行
 
-### Anomaly Thresholds
-| Signal | Threshold | Rationale |
-|---|---|---|
-| Revenue MoM Drop | >15% | Campaign fatigue, competitive pressure |
-| Marketing ROI | <2.0 | UA efficiency below break-even |
-| Pay Rate | <4% | Conversion funnel bottleneck |
-| Gross Margin | <30% | Cost structure stress |
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| UI Framework | Streamlit |
-| Data Processing | Pandas, NumPy |
-| Visualization | Plotly (Express + Graph Objects) |
-| LLM Integration | OpenAI SDK (DeepSeek API, OpenAI-compatible) |
-| Environment | python-dotenv |
-
----
-
-## Project Structure
-
-```
-Game Finance Copilot/
-├── app.py                          # Main Streamlit application
-├── modules/
-│   └── llm_client.py               # DeepSeek LLM integration
-├── data/
-│   └── sample_game_finance.csv     # Sample dataset (108 rows)
-├── requirements.txt
-├── .gitignore
-└── README.md
-```
-
----
-
-## How to Run
-
-### 1. Install dependencies
 ```bash
 pip install -r requirements.txt
-```
-
-### 2. Run the app
-```bash
 streamlit run app.py
 ```
 
-The app opens at `http://localhost:8501` and loads sample data automatically.
+执行后，Streamlit 会启动一个本地 Web 服务，通常可在浏览器打开 `http://localhost:8501`。它不是手机 App，也不是已经部署到互联网的线上网站；当前是本地运行的网页应用。
 
-### 3. (Optional) Enable AI features
-```bash
-# Windows
-set DEEPSEEK_API_KEY=sk-your-key-here
+## AI 方式
 
-# Mac / Linux
-export DEEPSEEK_API_KEY=sk-your-key-here
+项目没有内置模型。配置 `OPENAI_API_KEY` 或 `DEEPSEEK_API_KEY` 后，程序通过 OpenAI-compatible API 调用外部大模型。没有 API Key 时，财务指标和异常检测仍可运行，只是不生成模型化的文字总结。
 
-# Or create a .env file in the project root:
-# DEEPSEEK_API_KEY=sk-your-key-here
-```
-
-Then restart the app. Without the key, AI Chat falls back to a built-in rule engine — the app never crashes.
-
----
-
-## API Key Setup
-
-1. Sign up at [DeepSeek Platform](https://platform.deepseek.com/)
-2. Create an API key
-3. Set the environment variable `DEEPSEEK_API_KEY`
-4. The sidebar shows "LLM Connected" when ready
-
-The app uses the OpenAI-compatible endpoint:
-- **Base URL**: `https://api.deepseek.com`
-- **Model**: `deepseek-chat`
-
----
-
-## Interview Talking Points
-
-### For a Finance / FP&A Internship Interview
-
-1. **Business Understanding**: "I built a tool that simulates a game company's Financial BP workflow. It demonstrates my understanding of gaming unit economics — Revenue = DAU × Pay Rate × ARPPU — the fundamental decomposition every game finance professional uses."
-
-2. **Technical Skills**: "The app is built with Python (Streamlit + Pandas + Plotly) and integrates a real LLM API (DeepSeek). I handle data validation, KPI computation, anomaly detection, and automated report generation — all standard FP&A automation patterns."
-
-3. **Analytical Thinking**: "Revenue driver decomposition uses sequential attribution — each driver's contribution sums exactly to the total delta. This is the same methodology finance teams use for variance analysis. I also built scenario modeling so leadership can adjust operating levers and see projected outcomes."
-
-4. **Communication Skills**: "The financial analysis tab writes a board-ready report with executive summary, risk assessment, and strategic recommendations — not just charts. The AI Chat generates CFO-toned responses structured as Findings / Risks / Actions."
-
-5. **Product Thinking**: "I designed the app to work offline without an API key and to gracefully handle missing data, upload validation errors, and edge cases. Nothing crashes — a product mindset essential for internal tools."
-
-6. **Self-Direction**: "I built this independently, end-to-end: data modeling, business logic, UI/UX, LLM integration, documentation. It demonstrates full-stack analytical capability from raw data to executive presentation."
-
----
-
-## License
-
-This project is a personal portfolio demo. Sample data is synthetic.
+旧版本保留为 `app.simple.py`、`app.metrics.py`、`app.modular.py` 和 `app.py.legacy`，当前演示入口是 `app.py`。

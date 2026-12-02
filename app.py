@@ -1,15 +1,12 @@
 """Local Streamlit interface for the three-statement workflow."""
-import os
 from zipfile import BadZipFile
 
 import streamlit as st
-from dotenv import load_dotenv
 
 from core.demo_reports import demo_reports
 from core.report_analysis import ACCOUNTS, LABELS, PERIODS, analyze, find_anomalies, summary_text
 from core.statement_import import STATEMENTS, merge_statements
 
-load_dotenv()
 AI_LIMIT = 3
 
 
@@ -17,7 +14,7 @@ def ask_ai(summary, question, key):
     from openai import OpenAI
 
     client = OpenAI(
-        api_key=key, base_url=os.getenv("OPENAI_BASE_URL") or "https://api.deepseek.com",
+        api_key=key, base_url="https://api.deepseek.com",
         timeout=30, max_retries=0,
     )
     instructions = (
@@ -27,12 +24,14 @@ def ask_ai(summary, question, key):
         "把示例阈值预警与报表勾稽差异区分开，缺失数据不作推断。"
     )
     response = client.chat.completions.create(
-        model=os.getenv("OPENAI_MODEL") or "deepseek-chat",
+        model="deepseek-flash",
         messages=[
             {"role": "system", "content": instructions},
             {"role": "user", "content": f"分析问题：{question}\n\n核算结果：\n{summary}"},
         ],
         temperature=0.2,
+        max_tokens=1200,
+        extra_body={"thinking": {"type": "disabled"}},
     )
     return response.choices[0].message.content
 
@@ -135,24 +134,33 @@ st.subheader("AI 总结")
 summary = summary_text(metrics, anomalies)
 with st.expander("查看用于总结的财务事实"):
     st.text(summary)
-st.caption("点击生成时，外部模型会收到公司名、报告期、计算指标、异常依据和你的问题。")
+st.caption("点击生成时，密钥会经本应用的云端服务器发给 DeepSeek。DeepSeek 也会收到公司名、报告期、指标、异常依据和你的问题。调用计入你自己的 API 账号。")
 question = st.text_input("让 AI 总结什么？", "请从盈利能力、偿债风险和现金流质量三个方面总结")
-key = os.getenv("OPENAI_API_KEY") or os.getenv("DEEPSEEK_API_KEY")
 attempts = st.session_state.get("ai_attempts", 0)
-if not key:
-    st.info("尚未配置 AI 密钥，上方可直接查看 Python 生成的财务事实。")
-else:
-    if st.button("生成总结", disabled=attempts >= AI_LIMIT):
-        st.session_state["ai_attempts"] = attempts + 1
-        st.session_state["ai_result"] = None
+limit_reached = attempts >= AI_LIMIT
+with st.form("visitor_deepseek", clear_on_submit=True, enter_to_submit=False):
+    key = st.text_input("你自己的 DeepSeek API Key", type="password",
+                        key=f"visitor_key_{attempts}", disabled=limit_reached)
+    submitted = st.form_submit_button("生成总结", disabled=limit_reached)
+
+if submitted and not limit_reached:
+    key = key.strip()
+    if not key:
+        st.warning("请填写你自己的 DeepSeek API Key。")
+    else:
         try:
             answer = ask_ai(summary, question, key)
-            st.session_state["ai_result"] = (summary, question, answer)
+            error = False
         except Exception:
-            st.warning("外部模型暂时无法生成总结，可以查看上方的财务事实。")
-        if attempts + 1 == AI_LIMIT:
-            st.rerun()
-    st.caption(f"本次页面会话剩余调用次数 {AI_LIMIT - st.session_state.get('ai_attempts', 0)}/{AI_LIMIT}。")
-    saved = st.session_state.get("ai_result")
-    if saved and saved[:2] == (summary, question):
+            answer, error = None, True
+        st.session_state["ai_result"] = (summary, question, answer, error)
+        st.session_state["ai_attempts"] = attempts + 1
+        st.rerun()
+
+st.caption(f"本次页面会话剩余调用次数 {AI_LIMIT - attempts}/{AI_LIMIT}。")
+saved = st.session_state.get("ai_result")
+if saved and saved[:2] == (summary, question):
+    if saved[3]:
+        st.warning("DeepSeek 暂时无法生成总结。请检查密钥是否有效、API 额度是否充足，或稍后再试。")
+    else:
         st.markdown(saved[2] or "模型未返回文字。")

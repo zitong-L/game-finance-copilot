@@ -48,10 +48,10 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-执行后，Streamlit 会启动一个本地 Web 服务，通常可在浏览器打开 `http://localhost:8501`。它不是手机 App，也不是已经部署到互联网的线上网站；当前是本地运行的网页应用。
+执行后，在浏览器打开 `http://localhost:8501`。也可以直接访问 [云端应用](https://zitong-finance-copilot.streamlit.app/)。
 
 ## AI 方式
 
-配置 `OPENAI_API_KEY` 或 `DEEPSEEK_API_KEY` 后，程序通过 OpenAI-compatible API 调用外部模型。点击生成前可查看发送的财务事实，外部服务还会收到用户问题。金额以元、万元或亿元呈现。每个页面会话最多发起三次请求，此限制只作用于当前会话。没有密钥时仍可查看 Python 生成的财务事实。
+访客在「AI 总结」填写自己的 DeepSeek API Key。提交后，应用使用该密钥请求 DeepSeek 的 `deepseek-flash`，用量计入访客账号。输入框提交后清空，应用保留总结结果。每个页面会话最多发起三次请求。生成前可查看会发给 DeepSeek 的财务事实，输入的问题也会随请求发送。无需密钥即可使用报表分析和查看已计算的财务事实。
 
 旧版本保留为 `app.simple.py`、`app.metrics.py`、`app.modular.py` 和 `app.py.legacy`，当前演示入口是 `app.py`。
